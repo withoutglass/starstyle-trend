@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>스타스타일 인기 콘텐츠</title>
+<style>
+body { font-family: -apple-system, "Pretendard", "Malgun Gothic", sans-serif; max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; color: #1d1d1f; line-height: 1.5; }
+h1 { font-size: 24px; margin: 0 0 4px; }
+h2 { font-size: 18px; margin: 36px 0 8px; padding-bottom: 8px; border-bottom: 2px solid #1d1d1f; }
+.note { color: #6e6e73; font-size: 14px; margin: 0; }
+form { margin-top: 24px; display: flex; gap: 8px; }
+input { flex: 1; max-width: 280px; padding: 10px 12px; font-size: 16px; border: 1px solid #c7c7cc; border-radius: 8px; }
+button { padding: 10px 16px; font-size: 16px; border: 0; border-radius: 8px; background: #1d1d1f; color: #fff; cursor: pointer; }
+ol { list-style: none; margin: 0; padding: 0; }
+li { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid #e5e5ea; }
+.rank { flex: 0 0 28px; text-align: center; font-weight: 700; color: #6e6e73; }
+.thumb { flex: 0 0 96px; height: 64px; background: #f2f2f7; border-radius: 6px; overflow: hidden; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.body { min-width: 0; }
+.body a { color: inherit; text-decoration: none; font-weight: 600; display: block; }
+.body a:hover { text-decoration: underline; }
+.meta { font-size: 13px; color: #6e6e73; }
+.meta b { color: #0066cc; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>스타스타일 인기 콘텐츠</h1>
+<p class="note" id="note">비밀번호를 입력해 주세요.</p>
+<form id="form"><input type="password" id="pw" autocomplete="current-password" placeholder="비밀번호"><button>확인</button></form>
+<div id="list"></div>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+
+async function decrypt(pw) {
+  const buf = new Uint8Array(await (await fetch('data.enc', { cache: 'no-store' })).arrayBuffer());
+  const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: buf.slice(8, 16), iterations: 600000, hash: 'SHA-256' }, material, 384));
+  const key = await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-CBC', false, ['decrypt']);
+  const plain = await crypto.subtle.decrypt({ name: 'AES-CBC', iv: bits.slice(32) }, key, buf.slice(16));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
+function render(data) {
+  const md = s => { const [, m, d] = s.split('-'); return `${+m}/${+d}`; };
+  $('note').textContent = `MSN 조회수 기준 · ${md(data.through)} 마감분까지 반영 · 매주 월·목 갱신`;
+  $('form').hidden = true;
+  for (const sec of data.sections) {
+    $('list').append(el('h2', '', `최근 ${sec.days}일 상위 ${sec.items.length}`));
+    const ol = el('ol');
+    for (const it of sec.items) {
+      const li = el('li'), thumb = el('span', 'thumb'), body = el('span', 'body');
+      if (it.thumbnail) { const img = el('img'); img.src = it.thumbnail + '?w=240'; img.alt = ''; img.loading = 'lazy'; thumb.append(img); }
+      const a = el('a', '', it.title); a.href = it.url; a.target = '_blank'; a.rel = 'noopener';
+      const meta = el('span', 'meta');
+      meta.append(el('b', '', it.format), (it.published ? ` · ${md(it.published)} 발행` : '') + ` · 조회 ${it.views}`);
+      body.append(a, meta);
+      li.append(el('span', 'rank', it.rank), thumb, body);
+      ol.append(li);
+    }
+    $('list').append(ol);
+  }
+}
+
+async function open(pw, remember) {
+  try {
+    render(await decrypt(pw));
+    if (remember) localStorage.setItem('pw', pw);
+  } catch (e) {
+    localStorage.removeItem('pw');
+    $('note').textContent = '비밀번호가 맞지 않습니다. 다시 입력해 주세요.';
+  }
+}
+
+$('form').addEventListener('submit', e => { e.preventDefault(); open($('pw').value.trim(), true); });
+const saved = localStorage.getItem('pw');
+if (saved) open(saved, false);
+</script>
+</body>
+</html>

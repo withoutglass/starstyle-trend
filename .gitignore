@@ -1,3 +1,5 @@
 update.log
 __pycache__/
 .DS_Store
+.password
+*.plist
